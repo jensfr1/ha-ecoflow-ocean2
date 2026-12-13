@@ -39,6 +39,8 @@ class EcoflowSensorDescription(SensorEntityDescription):
     """Sensor mit Zugriffsfunktion auf den Snapshot."""
 
     value_fn: Callable[[Snapshot], float | str | None]
+    #: Letzten Wert ueber einen Neustart retten, bis das Geraet einen neuen meldet.
+    restore: bool = False
 
 
 def _enum(
@@ -120,6 +122,12 @@ SENSORS: tuple[EcoflowSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda s: s.battery_soc,
+        # Die neue Generation schickt den System-SoC (65.17) nur, wenn er sich
+        # aendert. Ruht der Akku an der Notstromreserve, kommt er stundenlang
+        # nicht - nach einem Neustart stand der Ladestand dann so lange auf
+        # "unbekannt". Gemessen am 13.12.2026 (RE11): 875 Telemetrie-Frames in
+        # 40 Minuten, keiner mit Feld 17, Restenergie und Module aber vollstaendig.
+        restore=True,
     ),
     EcoflowSensorDescription(
         key="battery_remaining_energy",
@@ -326,7 +334,9 @@ async def async_setup_entry(
     """Legt die Sensoren an."""
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
-        EcoflowSensor(coordinator, description)
+        (EcoflowRestoringSensor if description.restore else EcoflowSensor)(
+            coordinator, description
+        )
         for description in (*SENSORS, *PHASE_SENSORS, *STATUS_SENSORS, *GRID_VOLTAGE_SENSORS)
     ]
     entities += [
@@ -388,6 +398,37 @@ class EcoflowSensor(EcoflowEntity, SensorEntity):
         if not (snapshot := self.coordinator.data):
             return None
         return self.entity_description.value_fn(snapshot)
+
+
+class EcoflowRestoringSensor(EcoflowSensor, RestoreSensor):
+    """Messwert, der den letzten bekannten Stand ueber einen Neustart rettet.
+
+    Fuer Felder, die das Geraet nur bei einer Aenderung schickt. Sobald ein
+    echter Wert kommt, gilt er; der gerettete dient nur bis dahin. Ohne
+    Verbindung bleibt die Entity trotzdem 'nicht verfuegbar' (siehe Basis).
+    """
+
+    def __init__(
+        self, coordinator: EcoflowCoordinator, description: EcoflowSensorDescription
+    ) -> None:
+        super().__init__(coordinator, description)
+        self._restored: float | str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) and last.native_value is not None:
+            try:
+                self._restored = float(last.native_value)
+            except (TypeError, ValueError):
+                self._restored = None
+
+    @property
+    def native_value(self) -> float | str | None:
+        value = super().native_value
+        if value is not None:
+            self._restored = None
+            return value
+        return self._restored
 
 
 class EcoflowEnergySensor(EcoflowEntity, RestoreSensor):
