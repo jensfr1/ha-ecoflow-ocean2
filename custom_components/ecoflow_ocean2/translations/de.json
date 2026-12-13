@@ -146,6 +146,74 @@
       },
       "module_current": {
         "name": "Modul {index} Strom"
+      },
+      "work_mode": {
+        "name": "Arbeitsmodus",
+        "state": {
+          "self_use": "Eigenverbrauch",
+          "ai_schedule": "KI-Zeitplan"
+        }
+      },
+      "system_state": {
+        "name": "Systemzustand",
+        "state": {
+          "none": "Keiner",
+          "init": "Initialisierung",
+          "idle": "Leerlauf",
+          "startup_ext_bp": "Anlauf (externe Batterie)",
+          "startup_inner_bp": "Anlauf (Batterie)",
+          "startup_pv": "Anlauf (PV)",
+          "startup_grid": "Anlauf (Netz)",
+          "running": "Läuft",
+          "stop": "Gestoppt",
+          "maintain": "Wartung"
+        }
+      },
+      "control_mode": {
+        "name": "Übersteuert durch",
+        "state": {
+          "none": "Nichts",
+          "soc_calibration": "SoC-Kalibrierung",
+          "storm_guard": "Sturmwächter",
+          "eco": "Eco",
+          "task": "Aufgabe",
+          "schedule": "Zeitplan",
+          "ac_backup": "AC-Backup",
+          "grid_operator": "Netzbetreiber",
+          "remote": "Fernsteuerung",
+          "standby": "Standby",
+          "frequency_response": "Frequenzregelung",
+          "third_party": "Drittanbieter"
+        }
+      },
+      "power_saving_mode": {
+        "name": "Energiesparmodus",
+        "state": {
+          "deep": "Tief",
+          "standard": "Standard",
+          "off": "Aus"
+        }
+      },
+      "backup_reserve": {
+        "name": "Backup-Reserve"
+      },
+      "soc_ceiling": {
+        "name": "Ladeobergrenze"
+      },
+      "power_saving_entry": {
+        "name": "Energiesparmodus Einschaltschwelle"
+      },
+      "power_saving_exit": {
+        "name": "Energiesparmodus Ausschaltschwelle"
+      },
+      "grid_voltage_a": {
+        "name": "Netzspannung Phase A"
+      },
+      "grid_voltage_b": {
+        "name": "Netzspannung Phase B"
+      },
+      "grid_voltage_c": {
+        "name": "Netzspannung Phase C"
       }
     },
     "binary_sensor": {
@@ -157,6 +225,9 @@
       },
       "connection": {
         "name": "Cloud-Verbindung"
+      },
+      "storm_guard": {
+        "name": "Sturmwächter"
       }
     }
   }

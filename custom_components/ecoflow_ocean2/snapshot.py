@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from .protobuf import DecodedMessage, Phase
+from .protobuf import STATUS_FIELDS, DecodedMessage, Phase
 
 PHASE_KEYS = ("a", "b", "c")
 
@@ -90,6 +90,19 @@ class Snapshot:
     pv_strings: dict[int, float] = field(default_factory=dict)
     #: Modul-Index -> Zustand
     battery_modules: dict[int, BatteryModule] = field(default_factory=dict)
+    #: Netzspannung je Phase ("a"/"b"/"c") am Netzanschluss, Block 4.4
+    grid_voltages: dict[str, float] = field(default_factory=dict)
+    # Betriebszustand - kommt nur im vollen Snapshot, etwa alle fuenf Minuten;
+    # dazwischen bleibt der letzte Stand. Bedeutung siehe Po2Telemetry.
+    work_mode: str | None = None
+    system_state: str | None = None
+    control_mode: str | None = None
+    backup_reserve_percent: float | None = None
+    soc_ceiling_percent: float | None = None
+    storm_guard: bool | None = None
+    power_saving_mode: str | None = None
+    power_saving_entry_w: float | None = None
+    power_saving_exit_w: float | None = None
 
 
 def empty_snapshot(sn: str) -> Snapshot:
@@ -219,6 +232,7 @@ def merge_snapshot(
         phases=dict(base.phases),
         pv_strings=dict(base.pv_strings),
         battery_modules=dict(base.battery_modules),
+        grid_voltages=dict(base.grid_voltages),
     )
 
     # Sobald das Geraet die Hauslast einmal selbst gemeldet hat, wird sie nie
@@ -296,6 +310,13 @@ def merge_snapshot(
             snapshot.phases[key] = _merge_phase(snapshot.phases.get(key), partial)
 
         snapshot.pv_strings.update(telemetry.pv_strings)
+        for index, volt in telemetry.grid_voltages.items():
+            snapshot.grid_voltages[PHASE_KEYS[index - 1]] = volt
+        # Nur uebernehmen, was der Rahmen traegt - None heisst "nicht dabei"
+        for name in STATUS_FIELDS:
+            value = getattr(telemetry, name)
+            if value is not None:
+                setattr(snapshot, name, value)
 
     for po2_pack in message.po2_battery_packs:
         snapshot.battery_modules[po2_pack.pack_index] = BatteryModule(

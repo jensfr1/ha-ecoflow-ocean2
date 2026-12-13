@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     PERCENTAGE,
+    EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
@@ -29,6 +30,7 @@ from . import EcoflowConfigEntry
 from .coordinator import EcoflowCoordinator
 from .energy import EnergyIntegrator, negative, positive
 from .entity import EcoflowEntity, EcoflowModuleEntity
+from .protobuf import CONTROL_MODES, POWER_SAVING_MODES, SYSTEM_STATES, WORK_MODES
 from .snapshot import Snapshot, average_phases, sum_phases
 
 
@@ -36,7 +38,25 @@ from .snapshot import Snapshot, average_phases, sum_phases
 class EcoflowSensorDescription(SensorEntityDescription):
     """Sensor mit Zugriffsfunktion auf den Snapshot."""
 
-    value_fn: Callable[[Snapshot], float | None]
+    value_fn: Callable[[Snapshot], float | str | None]
+
+
+def _enum(
+    attribute: str, table: dict[int, str]
+) -> tuple[list[str], Callable[[Snapshot], str | None]]:
+    """Optionen und Zugriff fuer einen Zustands-Sensor.
+
+    Home Assistant verwirft einen Enum-Wert ausserhalb der Optionen mit einem
+    Fehler. Ein unbekannter Code (``unknown_<n>``) wird deshalb zu "unbekannt",
+    statt die Entity zu brechen - er bleibt in den Diagnosedaten sichtbar.
+    """
+    options = list(dict.fromkeys(table.values()))
+
+    def getter(snapshot: Snapshot) -> str | None:
+        value = getattr(snapshot, attribute)
+        return value if value in options else None
+
+    return options, getter
 
 
 def _phase(key: str, attribute: str) -> Callable[[Snapshot], float | None]:
@@ -127,6 +147,82 @@ SENSORS: tuple[EcoflowSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda s: average_phases(s, "voltage"),
     ),
+)
+
+
+def _status_sensor(key: str, table: dict[int, str], **kwargs: object) -> EcoflowSensorDescription:
+    options, getter = _enum(key, table)
+    return EcoflowSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.ENUM,
+        options=options,
+        value_fn=getter,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+# Betriebszustand des Ocean 2 - nur lesend. Die Werte kommen nur im vollen
+# Snapshot des Geraets, etwa alle fuenf Minuten; nach dem Start dauert es
+# deshalb bis dahin, bis sie erscheinen. Bei der PowerOcean bleiben sie leer.
+STATUS_SENSORS: tuple[EcoflowSensorDescription, ...] = (
+    _status_sensor("work_mode", WORK_MODES),
+    _status_sensor("system_state", SYSTEM_STATES),
+    _status_sensor("control_mode", CONTROL_MODES, entity_category=EntityCategory.DIAGNOSTIC),
+    _status_sensor(
+        "power_saving_mode", POWER_SAVING_MODES, entity_category=EntityCategory.DIAGNOSTIC
+    ),
+    EcoflowSensorDescription(
+        key="backup_reserve",
+        translation_key="backup_reserve",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        value_fn=lambda s: s.backup_reserve_percent,
+    ),
+    EcoflowSensorDescription(
+        key="soc_ceiling",
+        translation_key="soc_ceiling",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: s.soc_ceiling_percent,
+    ),
+    EcoflowSensorDescription(
+        key="power_saving_entry",
+        translation_key="power_saving_entry",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s: s.power_saving_entry_w,
+    ),
+    EcoflowSensorDescription(
+        key="power_saving_exit",
+        translation_key="power_saving_exit",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s: s.power_saving_exit_w,
+    ),
+)
+
+# Netzspannung je Phase am Netzanschluss (Block 4.4) - nicht zu verwechseln mit
+# den Phasen des Wechselrichters oben. Standardmaessig aus, wie jene.
+GRID_VOLTAGE_SENSORS: tuple[EcoflowSensorDescription, ...] = tuple(
+    EcoflowSensorDescription(
+        key=f"grid_voltage_{key}",
+        translation_key=f"grid_voltage_{key}",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, key=key: s.grid_voltages.get(key),
+    )
+    for key in ("a", "b", "c")
 )
 
 # Je Phase Spannung, Strom und Wirkleistung. Standardmaessig deaktiviert -
@@ -231,7 +327,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         EcoflowSensor(coordinator, description)
-        for description in (*SENSORS, *PHASE_SENSORS)
+        for description in (*SENSORS, *PHASE_SENSORS, *STATUS_SENSORS, *GRID_VOLTAGE_SENSORS)
     ]
     entities += [
         EcoflowEnergySensor(coordinator, description) for description in ENERGY_SENSORS
@@ -288,7 +384,7 @@ class EcoflowSensor(EcoflowEntity, SensorEntity):
         self.entity_description = description
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | str | None:
         if not (snapshot := self.coordinator.data):
             return None
         return self.entity_description.value_fn(snapshot)

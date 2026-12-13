@@ -146,6 +146,74 @@
       },
       "module_current": {
         "name": "Module {index} current"
+      },
+      "work_mode": {
+        "name": "Operating mode",
+        "state": {
+          "self_use": "Self-consumption",
+          "ai_schedule": "AI schedule"
+        }
+      },
+      "system_state": {
+        "name": "System state",
+        "state": {
+          "none": "None",
+          "init": "Initializing",
+          "idle": "Idle",
+          "startup_ext_bp": "Starting (external battery)",
+          "startup_inner_bp": "Starting (battery)",
+          "startup_pv": "Starting (PV)",
+          "startup_grid": "Starting (grid)",
+          "running": "Running",
+          "stop": "Stopped",
+          "maintain": "Maintenance"
+        }
+      },
+      "control_mode": {
+        "name": "Overriding control",
+        "state": {
+          "none": "Nothing",
+          "soc_calibration": "SoC calibration",
+          "storm_guard": "Storm guard",
+          "eco": "Eco",
+          "task": "Task",
+          "schedule": "Schedule",
+          "ac_backup": "AC backup",
+          "grid_operator": "Grid operator",
+          "remote": "Remote control",
+          "standby": "Standby",
+          "frequency_response": "Frequency response",
+          "third_party": "Third party"
+        }
+      },
+      "power_saving_mode": {
+        "name": "Power saving mode",
+        "state": {
+          "deep": "Deep",
+          "standard": "Standard",
+          "off": "Off"
+        }
+      },
+      "backup_reserve": {
+        "name": "Backup reserve"
+      },
+      "soc_ceiling": {
+        "name": "Charge limit"
+      },
+      "power_saving_entry": {
+        "name": "Power saving entry threshold"
+      },
+      "power_saving_exit": {
+        "name": "Power saving exit threshold"
+      },
+      "grid_voltage_a": {
+        "name": "Grid voltage phase A"
+      },
+      "grid_voltage_b": {
+        "name": "Grid voltage phase B"
+      },
+      "grid_voltage_c": {
+        "name": "Grid voltage phase C"
       }
     },
     "binary_sensor": {
@@ -157,6 +225,9 @@
       },
       "connection": {
         "name": "Cloud connection"
+      },
+      "storm_guard": {
+        "name": "Storm guard"
       }
     }
   }

@@ -109,7 +109,16 @@ electronics.
 
 **Phases:** voltage, current and active power per phase — disabled by default to
 keep the device page readable. Enable them in the entity settings if you need
-them. The grid frequency is shown as its own sensor.
+them. The grid frequency is shown as its own sensor, the grid voltage per phase
+at the grid connection as three more (also disabled by default).
+
+**Operating status (Ocean 2, read-only):** operating mode (self-consumption or
+AI schedule), system state (running, idle, stopped, …), backup reserve, and as
+diagnostics the overriding control (storm guard, grid operator, … or nothing),
+charge limit, storm guard and power saving mode with its thresholds. The unit
+sends these only in its full status report, about every five minutes, so after
+a restart they take up to five minutes to appear. The integration only reads
+them; it changes none of these settings.
 
 **Energy (for the energy dashboard):** grid consumption, grid return, solar
 production, battery charged/discharged, house consumption — as kWh counters.

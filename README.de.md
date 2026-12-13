@@ -113,7 +113,17 @@ Leistungselektronik.
 
 **Phasen:** Spannung, Strom und Wirkleistung je Phase — standardmäßig
 deaktiviert, um die Geräteseite übersichtlich zu halten. Bei Bedarf in den
-Entitätseinstellungen aktivieren. Die Netzfrequenz gibt es als eigenen Sensor.
+Entitätseinstellungen aktivieren. Die Netzfrequenz gibt es als eigenen Sensor,
+die Netzspannung je Phase am Netzanschluss als drei weitere (ebenfalls
+standardmäßig deaktiviert).
+
+**Betriebszustand (Ocean 2, nur lesend):** Arbeitsmodus (Eigenverbrauch oder
+KI-Zeitplan), Systemzustand (läuft, Leerlauf, gestoppt, …), Backup-Reserve, und
+als Diagnose die Übersteuerung (Sturmwächter, Netzbetreiber, … oder nichts),
+Ladeobergrenze, Sturmwächter und Energiesparmodus mit seinen Schwellen. Das
+Gerät sendet diese Werte nur in seinem vollen Statusbericht, etwa alle fünf
+Minuten – nach einem Neustart dauert es also bis zu fünf Minuten, bis sie
+erscheinen. Die Integration liest sie nur; sie verstellt nichts davon.
 
 **Energie (für das Energie-Dashboard):** Netzbezug, Netzeinspeisung,
 Solarerzeugung, Batterie geladen/entladen, Hausverbrauch — als kWh-Zähler.

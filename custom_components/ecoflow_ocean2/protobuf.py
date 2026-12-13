@@ -230,6 +230,81 @@ class Po2Telemetry:
     phases: dict[int, dict[str, float]] = field(default_factory=dict)
     # String-Index -> Leistung in W
     pv_strings: dict[int, float] = field(default_factory=dict)
+    #: Netzspannung je Phase aus Block 4.4, Phasenindex (1-3) -> V.
+    grid_voltages: dict[int, float] = field(default_factory=dict)
+    # Betriebszustand. Kommt nur im vollen Snapshot (Antwort auf latestQuotas),
+    # nie in den Teil-Updates - None heisst "nicht in diesem Rahmen", nie "aus".
+    # Feldzuordnung nach shuette42/ecoflow-energy-ha, am 13.12.2026 an einer
+    # RE11 gegengeprueft.
+    #: 3.2: self_use | ai_schedule
+    work_mode: str | None = None
+    #: 3.3: running, idle, stop, maintain, init, startup_*
+    system_state: str | None = None
+    #: 3.10: was den Arbeitsmodus gerade uebersteuert, none = nichts
+    control_mode: str | None = None
+    #: Feld 10: Backup-Reserve in %
+    backup_reserve_percent: float | None = None
+    #: Feld 92: Obergrenze des Ladestands in %
+    soc_ceiling_percent: float | None = None
+    #: 21.1: Sturmwaechter an
+    storm_guard: bool | None = None
+    #: 67.1: deep | standard | off
+    power_saving_mode: str | None = None
+    #: 67.2 / 67.3: Ein- und Ausschaltschwelle in W
+    power_saving_entry_w: float | None = None
+    power_saving_exit_w: float | None = None
+
+
+#: 3.2 - eigene Nummerierung des Ocean 2 (0 ist kein Modus und wird ausgelassen).
+WORK_MODES: dict[int, str] = {1: "self_use", 2: "ai_schedule"}
+#: 3.3 - dieselben Werte wie ems_work_state der PowerOcean.
+SYSTEM_STATES: dict[int, str] = {
+    0: "none",
+    1: "init",
+    2: "idle",
+    3: "startup_ext_bp",
+    4: "startup_inner_bp",
+    5: "startup_pv",
+    6: "startup_grid",
+    7: "running",
+    8: "stop",
+    9: "maintain",
+}
+#: 3.10 - 0 ist ein echter Wert: keine Uebersteuerung aktiv.
+CONTROL_MODES: dict[int, str] = {
+    0: "none",
+    1: "soc_calibration",
+    2: "storm_guard",
+    3: "eco",
+    4: "task",
+    5: "schedule",
+    6: "ac_backup",
+    7: "grid_operator",
+    8: "remote",
+    9: "standby",
+    10: "frequency_response",
+    11: "third_party",
+}
+#: 67.1 - 0 ist ein echter Modus.
+POWER_SAVING_MODES: dict[int, str] = {0: "deep", 2: "standard", 3: "off"}
+
+#: Felder des Betriebszustands - fuer Snapshot und Zusammenfuehren.
+STATUS_FIELDS: tuple[str, ...] = (
+    "work_mode",
+    "system_state",
+    "control_mode",
+    "backup_reserve_percent",
+    "soc_ceiling_percent",
+    "storm_guard",
+    "power_saving_mode",
+    "power_saving_entry_w",
+    "power_saving_exit_w",
+)
+
+
+def _state_name(table: dict[int, str], value: float) -> str:
+    """Unbekannte Werte bleiben sichtbar statt zu verschwinden."""
+    return table.get(int(value), f"unknown_{int(value)}")
 
 
 @dataclass
@@ -382,6 +457,79 @@ def _decode_energy_stream(pdata: bytes) -> EnergyStream | None:
         bp_pwr=_num(f, 4),
         bp_soc=_num(f, 5),
     )
+
+
+def _grid_voltages(blocks: list[Any]) -> dict[int, float]:
+    """Netzspannung je Phase aus dem Netz-Phasenblock 4.4 (Feld 1, Index in 5).
+
+    Die Datensaetze kommen delta-kodiert: ein Eintrag ohne Feld 1 laesst die
+    letzte Spannung stehen. Strom (2) und Leistung (4) werden nicht gelesen -
+    sie folgen laut ecoflow-energy-ha nicht dem Netzzaehler.
+    """
+    volts: dict[int, float] = {}
+    for block in blocks:
+        if not isinstance(block, bytes):
+            continue
+        for record_raw in _decode_fields(block).get(1, []):
+            if not isinstance(record_raw, bytes):
+                continue
+            r = _decode_fields(record_raw)
+            index = r.get(5, [None])[0]
+            if isinstance(index, int) and 1 <= index <= 3 and 1 in r:
+                volts[index] = _num(r, 1)
+    return volts
+
+
+def _decode_status(f: dict[int, list[Any]], result: Po2Telemetry) -> None:
+    """Betriebszustand aus dem vollen Snapshot - nur, was der Rahmen traegt."""
+    if 10 in f:
+        result.backup_reserve_percent = _num(f, 10)
+    if 92 in f:
+        result.soc_ceiling_percent = _num(f, 92)
+    ems = f.get(3, [None])[0]
+    if isinstance(ems, bytes):
+        e = _decode_fields(ems)
+        if 2 in e and _num(e, 2) != 0:
+            result.work_mode = _state_name(WORK_MODES, _num(e, 2))
+        if 3 in e:
+            result.system_state = _state_name(SYSTEM_STATES, _num(e, 3))
+        if 10 in e:
+            result.control_mode = _state_name(CONTROL_MODES, _num(e, 10))
+    storm = f.get(21, [None])[0]
+    if isinstance(storm, bytes):
+        # Nur 21.1 ist der Schalter aus der App; 21.2/21.3 sind ungeklaert.
+        s = _decode_fields(storm)
+        if 1 in s:
+            result.storm_guard = _num(s, 1) == 1
+    saving = f.get(67, [None])[0]
+    if isinstance(saving, bytes):
+        s = _decode_fields(saving)
+        if 1 in s:
+            result.power_saving_mode = _state_name(POWER_SAVING_MODES, _num(s, 1))
+        if 2 in s:
+            result.power_saving_entry_w = _num(s, 2)
+        if 3 in s:
+            result.power_saving_exit_w = _num(s, 3)
+
+
+def merge_po2_telemetry(old: Po2Telemetry, new: Po2Telemetry) -> Po2Telemetry:
+    """Legt einen spaeteren 254/39-Header ueber einen frueheren.
+
+    Ein voller Snapshot buendelt mehrere solche Header in einem Rahmen; ohne
+    Zusammenfuehren gewaenne nur der letzte. Nur Vorhandenes ueberschreibt.
+    """
+    merged = Po2Telemetry()
+    for name in Po2Telemetry.__dataclass_fields__:
+        value = getattr(new, name)
+        if isinstance(value, dict):
+            continue
+        setattr(merged, name, value if value is not None else getattr(old, name))
+    merged.phases = {i: dict(p) for i, p in old.phases.items()}
+    for index, phase in new.phases.items():
+        merged.phases[index] = {**merged.phases.get(index, {}), **phase}
+    merged.pv_strings = {**old.pv_strings, **new.pv_strings}
+    merged.grid_voltages = {**old.grid_voltages, **new.grid_voltages}
+    return merged
 
 
 def _grid_frequency(blocks: list[Any]) -> float | None:
@@ -563,6 +711,9 @@ def _decode_po2_telemetry(pdata: bytes) -> Po2Telemetry:
                     result.pv_strings[index] = _num(e, 4)
 
         result.grid_frequency_hz = _grid_frequency(p.get(4, []))
+        result.grid_voltages = _grid_voltages(p.get(4, []))
+
+    _decode_status(f, result)
 
 
     # Rueckfallebenen: Was der Flussblock nicht geliefert hat, kommt aus den
@@ -708,7 +859,12 @@ def decode_mqtt_payload(raw: bytes) -> DecodedMessage:
                 result.energy_stream = _decode_energy_stream(pdata)
         elif cmd_func == 254:
             if cmd_id == 39:
-                result.po2_telemetry = _decode_po2_telemetry(pdata)
+                telemetry = _decode_po2_telemetry(pdata)
+                result.po2_telemetry = (
+                    merge_po2_telemetry(result.po2_telemetry, telemetry)
+                    if result.po2_telemetry
+                    else telemetry
+                )
             elif cmd_id == 46:
                 pack = _decode_po2_battery_pack(pdata)
                 if pack:

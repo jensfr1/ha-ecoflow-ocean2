@@ -55,6 +55,13 @@ BINARY_SENSORS: tuple[EcoflowBinaryDescription, ...] = (
         translation_key="grid_exporting",
         value_fn=_exporting,
     ),
+    # Ocean 2, nur lesend: kommt mit dem vollen Snapshot etwa alle fuenf Minuten.
+    EcoflowBinaryDescription(
+        key="storm_guard",
+        translation_key="storm_guard",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: s.storm_guard,
+    ),
 )
 
 
