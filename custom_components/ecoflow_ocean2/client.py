@@ -26,6 +26,7 @@ import ssl
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import aiohttp
@@ -170,7 +171,11 @@ class EcoflowMqttClient:
         )
         client.username_pw_set(creds.username, creds.password)
         if creds.uses_tls:
-            client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
+            # tls_set() laedt die System-Zertifikate von der Platte - das blockiert
+            # und meldet Home Assistant als Fehler im Event-Loop. Also im Executor.
+            await self._loop.run_in_executor(
+                None, partial(client.tls_set, cert_reqs=ssl.CERT_REQUIRED)
+            )
         client.on_connect = self._handle_connect
         client.on_message = self._handle_message
         client.on_disconnect = self._handle_disconnect
