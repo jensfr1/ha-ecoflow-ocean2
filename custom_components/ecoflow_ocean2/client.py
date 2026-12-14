@@ -9,10 +9,14 @@ Ablauf:
     1. POST /auth/login                    -> Token + userId
     2. GET  /iot-auth/app/certification    -> MQTT-Zugangsdaten
     3. Subscribe /app/device/property/{SN} -> Protobuf-Telemetrie
+       und .../thing/property/get_reply    -> Antworten auf Anfragen
     4. Publish  .../thing/property/get     -> "latestQuotas" als Weckruf
+    5. Publish  .../thing/property/get     -> Anfrage nach dem vollen Zustand
 
 Schritt 4 ist keine Optimierung, sondern Voraussetzung: Ohne diesen Weckruf
-sendet das Geraet nichts, solange keine EcoFlow-App geoeffnet ist.
+sendet das Geraet nichts, solange keine EcoFlow-App geoeffnet ist. Schritt 5
+liefert Werte, die das Geraet sonst nur bei einer Aenderung schickt, allen
+voran den System-Ladestand.
 
 paho-mqtt laeuft in einem eigenen Thread. Alle Callbacks reichen ihre Daten
 deshalb ueber ``loop.call_soon_threadsafe`` in den Event-Loop.
@@ -23,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import ssl
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -33,6 +38,7 @@ import aiohttp
 import paho.mqtt.client as mqtt
 
 from .const import CERT_URL, LOGIN_URL
+from .protobuf import build_full_state_request
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -158,6 +164,10 @@ class EcoflowMqttClient:
     def _get_topic(self) -> str:
         return f"/app/{self._credentials.user_id}/{self._device_sn}/thing/property/get"
 
+    @property
+    def _get_reply_topic(self) -> str:
+        return f"{self._get_topic}_reply"
+
     async def async_connect(self) -> None:
         """Baut die MQTT-Verbindung auf (blockierende Teile im Executor)."""
         creds = self._credentials
@@ -217,6 +227,14 @@ class EcoflowMqttClient:
             ),
         )
 
+    def request_full_state(self) -> None:
+        """Fragt den kompletten Zustand ab; die Antwort kommt auf get_reply."""
+        client = self._client
+        if client is None or not client.is_connected():
+            return
+        seq = int(time.time() * 1000)
+        client.publish(self._get_topic, build_full_state_request(seq))
+
     # ── paho-Callbacks (laufen im MQTT-Thread!) ──────────────────────────────
 
     def _handle_connect(
@@ -225,9 +243,10 @@ class EcoflowMqttClient:
         if reason_code != 0:
             _LOGGER.warning("MQTT connection refused: %s", reason_code)
             return
-        client.subscribe(self._property_topic)
+        client.subscribe([(self._property_topic, 0), (self._get_reply_topic, 0)])
         self._loop.call_soon_threadsafe(self._on_connection_change, True)
         self._loop.call_soon_threadsafe(self.request_latest_quotas)
+        self._loop.call_soon_threadsafe(self.request_full_state)
 
     def _handle_message(self, client: mqtt.Client, userdata: Any, message: mqtt.MQTTMessage) -> None:
         payload = message.payload

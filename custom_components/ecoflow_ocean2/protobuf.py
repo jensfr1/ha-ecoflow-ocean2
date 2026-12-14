@@ -565,6 +565,43 @@ def _grid_frequency(blocks: list[Any]) -> float | None:
     return phase_a if phase_a is not None else fallback
 
 
+def _encode_varint(value: int) -> bytes:
+    out = bytearray()
+    while value > 0x7F:
+        out.append((value & 0x7F) | 0x80)
+        value >>= 7
+    out.append(value)
+    return bytes(out)
+
+
+def _encode_field_varint(num: int, value: int) -> bytes:
+    return _encode_varint(num << 3) + _encode_varint(value)
+
+
+def _encode_field_bytes(num: int, value: bytes) -> bytes:
+    return _encode_varint((num << 3) | 2) + _encode_varint(len(value)) + value
+
+
+def build_full_state_request(seq: int) -> bytes:
+    """Anfrage nach dem kompletten Geraetezustand (Antwort auf ``get_reply``).
+
+    Ein Header ohne pdata, cmdFunc und cmdId: src=32 und dest=32 (App),
+    seq, from="app" - so fragt auch die EcoFlow-App. Reine Leseanfrage.
+
+    Wozu: Den System-Ladestand (65.17) sendet das Geraet sonst nur, wenn er
+    sich aendert. Ruht die Batterie an der Notstromreserve, kommt er stundenlang
+    nicht. Die Antwort auf diese Anfrage enthaelt ihn sofort (gemessen an einer
+    RE11 am 14.12.2026: ohne Anfrage 40 s lang nichts, mit Anfrage sofort 49 %).
+    """
+    header = (
+        _encode_field_varint(2, 32)
+        + _encode_field_varint(3, 32)
+        + _encode_field_varint(14, seq & 0x7FFFFFFF)
+        + _encode_field_bytes(23, b"app")
+    )
+    return _encode_field_bytes(1, header)
+
+
 def is_energy_stream(pdata: bytes) -> bool:
     """True, wenn ein 96/33-Rahmen wirklich ein Energiefluss ist."""
     return _decode_energy_stream(pdata) is not None
