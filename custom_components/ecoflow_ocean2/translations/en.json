@@ -214,6 +214,9 @@
       },
       "grid_voltage_c": {
         "name": "Grid voltage phase C"
+      },
+      "pv_string_voltage": {
+        "name": "PV string {index} voltage"
       }
     },
     "binary_sensor": {

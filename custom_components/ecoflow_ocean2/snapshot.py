@@ -88,6 +88,7 @@ class Snapshot:
     phases: dict[str, PhaseValues] = field(default_factory=dict)
     #: String-Index -> Leistung in W
     pv_strings: dict[int, float] = field(default_factory=dict)
+    pv_string_voltages: dict[int, float] = field(default_factory=dict)
     #: Modul-Index -> Zustand
     battery_modules: dict[int, BatteryModule] = field(default_factory=dict)
     #: Netzspannung je Phase ("a"/"b"/"c") am Netzanschluss, Block 4.4
@@ -231,6 +232,7 @@ def merge_snapshot(
         updated_at=now,
         phases=dict(base.phases),
         pv_strings=dict(base.pv_strings),
+        pv_string_voltages=dict(base.pv_string_voltages),
         battery_modules=dict(base.battery_modules),
         grid_voltages=dict(base.grid_voltages),
     )
@@ -258,6 +260,7 @@ def merge_snapshot(
         }
         for index, pv in enumerate(heartbeat.pv_strings, start=1):
             snapshot.pv_strings[index] = pv.pwr
+            snapshot.pv_string_voltages[index] = pv.vol
         if snapshot.battery_power_w is None and heartbeat.ems_bp_power != 0:
             snapshot.battery_power_w = heartbeat.ems_bp_power
         if heartbeat.bp_remain_wh > 0:
@@ -310,6 +313,7 @@ def merge_snapshot(
             snapshot.phases[key] = _merge_phase(snapshot.phases.get(key), partial)
 
         snapshot.pv_strings.update(telemetry.pv_strings)
+        snapshot.pv_string_voltages.update(telemetry.pv_string_voltages)
         for index, volt in telemetry.grid_voltages.items():
             snapshot.grid_voltages[PHASE_KEYS[index - 1]] = volt
         # Nur uebernehmen, was der Rahmen traegt - None heisst "nicht dabei"

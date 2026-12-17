@@ -37,7 +37,7 @@ speak the same protocol:
 | Prefix | Unit | Status |
 |---|---|---|
 | `RE11` | Ocean 2, 10 kW | confirmed on two installations |
-| `RE16` | Ocean 2 | confirmed on one installation by its owner (issue #9) |
+| `RE16` | Ocean 2, 8 kW | confirmed on one installation by its owner (issue #9) |
 | `RE17` | Ocean 2, 12 kW | confirmed on two installations - the diagnostics carry the `RE11`'s field numbers throughout |
 | `RE41` | Ocean 2 Plus, 8 kW, single-phase | confirmed on one installation - its owner ran this integration on his unit and saw the inverter and both battery modules; his capture carries the `RE11`'s field numbers throughout |
 | `RE42` | Ocean 2 Plus (per its owner), single-phase | confirmed on one installation - its diagnostics carry the `RE11`'s field numbers; AC power is reported with the opposite sign and corrected here |

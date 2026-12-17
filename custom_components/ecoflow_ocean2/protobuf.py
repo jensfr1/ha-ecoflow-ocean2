@@ -230,6 +230,7 @@ class Po2Telemetry:
     phases: dict[int, dict[str, float]] = field(default_factory=dict)
     # String-Index -> Leistung in W
     pv_strings: dict[int, float] = field(default_factory=dict)
+    pv_string_voltages: dict[int, float] = field(default_factory=dict)
     #: Netzspannung je Phase aus Block 4.4, Phasenindex (1-3) -> V.
     grid_voltages: dict[int, float] = field(default_factory=dict)
     # Betriebszustand. Kommt nur im vollen Snapshot (Antwort auf latestQuotas),
@@ -528,6 +529,7 @@ def merge_po2_telemetry(old: Po2Telemetry, new: Po2Telemetry) -> Po2Telemetry:
     for index, phase in new.phases.items():
         merged.phases[index] = {**merged.phases.get(index, {}), **phase}
     merged.pv_strings = {**old.pv_strings, **new.pv_strings}
+    merged.pv_string_voltages = {**old.pv_string_voltages, **new.pv_string_voltages}
     merged.grid_voltages = {**old.grid_voltages, **new.grid_voltages}
     return merged
 
@@ -744,6 +746,8 @@ def _decode_po2_telemetry(pdata: bytes) -> Po2Telemetry:
                     continue
                 e = _decode_fields(entry_raw)
                 index = int(_num(e, 1))
+                if index >= 1 and 2 in e:
+                    result.pv_string_voltages[index] = _num(e, 2)
                 if index >= 1 and 4 in e:
                     result.pv_strings[index] = _num(e, 4)
 
