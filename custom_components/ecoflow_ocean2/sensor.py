@@ -371,9 +371,10 @@ async def async_setup_entry(
                 for measure in EcoflowModuleSensor.MEASURE_KEYS
             ]
 
-        for index in sorted(set(snapshot.pv_strings) - bekannte_straenge):
+        for index in sorted((set(snapshot.pv_strings) | set(snapshot.pv_string_voltages)) - bekannte_straenge):
             bekannte_straenge.add(index)
             neue.append(EcoflowPvStringSensor(coordinator, index))
+            neue.append(EcoflowPvStringVoltageSensor(coordinator, index))
 
         if neue:
             async_add_entities(neue)
@@ -492,6 +493,27 @@ class EcoflowPvStringSensor(EcoflowEntity, SensorEntity):
         if not (snapshot := self.coordinator.data):
             return None
         return snapshot.pv_strings.get(self._index)
+
+
+class EcoflowPvStringVoltageSensor(EcoflowEntity, SensorEntity):
+    """Voltage reported for an individual PV string."""
+
+    _attr_translation_key = "pv_string_voltage"
+    _attr_device_class = SensorDeviceClass.VOLTAGE
+    _attr_native_unit_of_measurement = UnitOfElectricPotential.VOLT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: EcoflowCoordinator, index: int) -> None:
+        super().__init__(coordinator, f"pv_string_{index}_voltage")
+        self._index = index
+        self._attr_translation_placeholders = {"index": str(index)}
+
+    @property
+    def native_value(self) -> float | None:
+        if not (snapshot := self.coordinator.data):
+            return None
+        return snapshot.pv_string_voltages.get(self._index)
 
 
 class EcoflowModuleSensor(EcoflowModuleEntity, SensorEntity):

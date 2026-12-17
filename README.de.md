@@ -37,7 +37,7 @@ Reihe ist dasselbe Protokoll zu erwarten:
 | Präfix | Gerät | Stand |
 |---|---|---|
 | `RE11` | Ocean 2, 10 kW | an zwei Anlagen bestätigt |
-| `RE16` | Ocean 2 | an einer Anlage durch den Besitzer bestätigt (Issue #9) |
+| `RE16` | Ocean 2, 8kW | an einer Anlage durch den Besitzer bestätigt (Issue #9) |
 | `RE17` | Ocean 2, 12 kW | an zwei Anlagen bestätigt - die Diagnose trägt durchgehend die Feldnummern des `RE11` |
 | `RE41` | Ocean 2 Plus, 8 kW, einphasig | an einer Anlage bestätigt - der Besitzer hat diese Integration an seinem Gerät laufen lassen und sah den Wechselrichter und beide Batteriemodule; sein Mitschnitt trägt durchgehend die Feldnummern des `RE11` |
 | `RE42` | Ocean 2 Plus (laut Besitzer), einphasig | an einer Anlage bestätigt - ihre Diagnose trägt die Feldnummern des `RE11`; die AC-Leistung kommt mit umgekehrtem Vorzeichen und wird hier korrigiert |
